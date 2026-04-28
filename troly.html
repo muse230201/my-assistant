@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Assistant Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        :root {
+            --bg: #0f1115;
+            --card: #1c1f26;
+            --mint: #b2f5ea;
+            --pink: #fed7e2;
+            --beige: #fef3c7;
+        }
+
+        body {
+            font-family: 'Quicksand', sans-serif;
+            background-color: var(--bg);
+            color: #ffffff;
+        }
+
+        .notion-card {
+            background-color: var(--card);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .task-checked { text-decoration: line-through; opacity: 0.5; }
+
+        .custom-cb {
+            width: 22px; height: 22px;
+            accent-color: var(--mint);
+            cursor: pointer;
+        }
+
+        .grid-day {
+            aspect-ratio: 1;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 0.75rem; border-radius: 8px;
+            background: #2d333b; color: white; font-weight: 600;
+        }
+        .grid-day.achieved {
+            background: #22c55e !important;
+            box-shadow: 0 0 10px rgba(34, 197, 94, 0.3);
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+
+        .edit-input {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(178, 245, 234, 0.3);
+            border-radius: 6px;
+            padding: 4px 8px; color: white; width: 100%;
+        }
+        .edit-time {
+            background: rgba(255,255,255,0.1);
+            border: none;
+            border-radius: 4px;
+            padding: 0px 4px;
+            color: #b2f5ea;
+            font-family: monospace;
+            font-size: 11px;
+        }
+
+        /* HIỆU ỨNG NGÀY LƯU Ý */
+        .event-today {
+            animation: pulse 2s infinite;
+            border: 1px solid #fed7e2 !important;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(254, 215, 226, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(254, 215, 226, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(254, 215, 226, 0); }
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-2px); }
+            75% { transform: translateX(2px); }
+        }
+
+        .near-date-urgent {
+            border: 1px solid #f87171 !important;
+            background: rgba(248, 113, 113, 0.1) !important;
+            animation: shake 0.5s infinite;
+        }
+
+        .near-date-warning {
+            border: 1px solid #fbbf24 !important;
+            background: rgba(251, 191, 36, 0.05) !important;
+        }
+
+        .countdown-badge {
+            font-size: 9px;
+            padding: 2px 6px;
+            border-radius: 8px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 lg:p-12 min-h-screen">
+
+    <div id="habitModal" class="fixed inset-0 bg-black/80 hidden z-[100] flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="notion-card p-8 rounded-[2.5rem] max-w-sm w-full text-center">
+            <div id="modalIcon" class="text-6xl mb-4">🔔</div>
+            <h2 id="modalTitle" class="text-2xl font-bold mb-2">Thông báo</h2>
+            <p id="modalMsg" class="text-gray-400 mb-6 font-medium">Đến giờ rồi!</p>
+            <button onclick="closeModal()" class="w-full py-4 bg-white text-black font-bold rounded-2xl hover:bg-gray-200 transition">Đã xong ✨</button>
+        </div>
+    </div>
+
+    <div class="max-w-[1400px] mx-auto">
+        <header class="flex flex-col md:flex-row justify-between items-end mb-12 gap-6">
+            <div>
+                <h1 class="text-4xl font-bold tracking-tight">Chào bạn, <span class="text-[#b2f5ea]">Muse</span></h1>
+                <p id="currentDate" class="text-gray-500 mt-2 text-lg font-medium"></p>
+                <div id="todayEventBanner" class="mt-2 text-pink-300 font-bold hidden">
+                    <i class="fas fa-star mr-2"></i> <span id="eventBannerText"></span>
+                </div>
+            </div>
+            <div class="text-right">
+                <div id="clock" class="text-5xl font-mono font-bold tracking-tighter">00:00:00</div>
+                <div id="countdownNext" class="text-sm font-bold text-[#fed7e2] mt-2 uppercase tracking-widest">Tiếp theo: --:--</div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <div class="lg:col-span-3 space-y-8">
+                <section class="notion-card p-6 rounded-[2rem]">
+                    <h3 class="text-lg font-bold mb-4 flex items-center justify-between">
+                        <span><i class="fas fa-heart text-[#fed7e2] mr-2"></i> Ngày lưu ý</span>
+                        <button onclick="addSpecialDate()" class="text-xs bg-white/10 hover:bg-white/20 px-2 py-1 rounded-lg transition">+</button>
+                    </h3>
+                    <div id="specialDatesList" class="space-y-3 max-h-[350px] overflow-y-auto pr-2 text-sm">
+                    </div>
+                </section>
+
+                <section class="notion-card p-6 rounded-[2rem]">
+                    <h3 class="text-lg font-bold mb-6 flex items-center gap-2">
+                        <i class="fas fa-bullseye text-[#b2f5ea]"></i> Thói quen
+                    </h3>
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between p-4 bg-black/20 rounded-2xl">
+                            <span class="text-sm font-bold text-[#b2f5ea]">Nước (60p)</span>
+                            <input type="checkbox" id="habit-water" onchange="toggleHabit('water', 60)" class="w-10 h-5 appearance-none bg-gray-700 rounded-full checked:bg-teal-400 relative cursor-pointer transition-all before:content-[''] before:absolute before:w-4 before:h-4 before:bg-white before:rounded-full before:top-0.5 before:left-0.5 checked:before:left-5 before:transition-all">
+                        </div>
+                        <div class="flex items-center justify-between p-4 bg-black/20 rounded-2xl">
+                            <span class="text-sm font-bold text-[#fed7e2]">Đi lại (45p)</span>
+                            <input type="checkbox" id="habit-move" onchange="toggleHabit('move', 45)" class="w-10 h-5 appearance-none bg-gray-700 rounded-full checked:bg-pink-400 relative cursor-pointer transition-all before:content-[''] before:absolute before:w-4 before:h-4 before:bg-white before:rounded-full before:top-0.5 before:left-0.5 checked:before:left-5 before:transition-all">
+                        </div>
+                        <div class="flex items-center justify-between p-4 bg-black/20 rounded-2xl">
+                            <span class="text-sm font-bold text-[#fef3c7]">Thẳng lưng (30p)</span>
+                            <input type="checkbox" id="habit-back" onchange="toggleHabit('back', 30)" class="w-10 h-5 appearance-none bg-gray-700 rounded-full checked:bg-amber-300 relative cursor-pointer transition-all before:content-[''] before:absolute before:w-4 before:h-4 before:bg-white before:rounded-full before:top-0.5 before:left-0.5 checked:before:left-5 before:transition-all">
+                        </div>
+                    </div>
+                </section>
+
+                <section class="notion-card p-6 rounded-[2rem]">
+                    <h3 class="text-lg font-bold mb-4 flex items-center gap-2">
+                        <i class="fas fa-sticky-note text-amber-200"></i> Ghi chú & Ý tưởng
+                    </h3>
+                    <textarea id="notes" class="w-full h-40 bg-black/20 rounded-2xl p-4 text-sm text-gray-300 outline-none resize-none focus:ring-1 focus:ring-amber-200/50 transition" placeholder="Ghi chú nhanh tại đây..."></textarea>
+                </section>
+            </div>
+
+            <div class="lg:col-span-6 space-y-8">
+                <section class="notion-card p-10 rounded-[2.5rem] bg-gradient-to-br from-[#1c1f26] to-[#121418] border-teal-500/20 text-center">
+                    <span class="text-xs font-bold text-teal-400 uppercase tracking-[0.3em]">Hiện tại</span>
+                    <h2 id="currentTaskDisplay" class="text-3xl font-bold mt-4 text-white">Đang tải...</h2>
+                </section>
+
+                <section class="notion-card p-8 rounded-[2.5rem]">
+                    <div class="flex justify-between items-center mb-8">
+                        <h3 class="text-xl font-bold flex items-center gap-3">
+                            <i class="fas fa-calendar-day text-teal-300"></i> Lịch trình hôm nay
+                        </h3>
+                        <div class="flex gap-2">
+                            <button onclick="toggleEditMode()" id="editBtn" class="bg-gray-700 text-white w-10 h-10 rounded-full flex items-center justify-center hover:bg-gray-600 transition">
+                                <i class="fas fa-pen text-xs"></i>
+                            </button>
+                            <button onclick="addNewTask()" class="bg-white text-black w-10 h-10 rounded-full flex items-center justify-center hover:scale-110 transition shadow-xl">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="checklistToday" class="space-y-4"></div>
+                </section>
+            </div>
+
+            <div class="lg:col-span-3 space-y-8">
+                <section class="notion-card p-8 rounded-[2.5rem] text-center border-pink-500/10">
+                    <h3 class="text-[10px] font-bold text-pink-400 uppercase tracking-widest mb-6">Pomodoro Focus</h3>
+                    <div id="pomoTime" class="text-5xl font-mono font-bold text-white mb-8">25:00</div>
+                    <div class="flex justify-center gap-3">
+                        <button id="pomoBtn" onclick="togglePomo()" class="bg-white text-black px-8 py-3 rounded-2xl font-bold text-sm shadow-lg">Start</button>
+                        <button onclick="resetPomo()" class="bg-white/5 text-white px-6 py-3 rounded-2xl font-bold text-sm border border-white/10 hover:bg-white/10">Reset</button>
+                    </div>
+                </section>
+
+                <section class="notion-card p-8 rounded-[2.5rem] text-center">
+                    <h3 class="text-[10px] font-bold text-gray-400 uppercase mb-6 tracking-widest">Khu vườn năng suất</h3>
+                    <div id="gardenEmoji" class="text-7xl mb-6 drop-shadow-lg transition-all duration-700">🌱</div>
+                    <div class="w-full bg-black/40 h-3 rounded-full mb-3 overflow-hidden">
+                        <div id="progressBar" class="bg-teal-400 h-full transition-all duration-1000" style="width: 0%"></div>
+                    </div>
+                    <p id="progressPercent" class="text-xs font-bold text-teal-400 mb-8 uppercase tracking-tighter">0% Completed</p>
+
+                    <div class="pt-8 border-t border-white/5">
+                        <h4 class="text-white font-bold text-sm mb-4">Tháng này</h4>
+                        <div id="monthGrid" class="grid grid-cols-7 gap-2"></div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <audio id="tingSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3"></audio>
+
+    <script>
+        // --- DATA ---
+        let defaultSchedules = {
+            'weekday': [
+                {t: "09:00", e: "10:00", n: "Dậy & Vệ sinh cá nhân"},
+                {t: "10:00", e: "12:00", n: "Vào học"},
+                {t: "12:00", e: "12:30", n: "Ăn trưa"},
+                {t: "12:30", e: "13:00", n: "Thay đồ & Makeup"},
+                {t: "13:00", e: "20:45", n: "Di chuyển & Làm việc"},
+                {t: "20:45", e: "21:00", n: "Tan làm & Về nhà"},
+                {t: "21:00", e: "21:30", n: "Nghỉ ngơi"},
+                {t: "21:30", e: "22:00", n: "Ăn tối & Tắm"},
+                {t: "22:00", e: "00:00", n: "Thư giãn giải trí"},
+                {t: "00:00", e: "09:00", n: "Đi ngủ"}
+            ],
+            't4': [
+                {t: "07:00", e: "07:30", n: "Dậy"}, {t: "07:30", e: "08:00", n: "Ăn sáng"},
+                {t: "08:00", e: "12:00", n: "Đi làm (Ca sáng)"}, {t: "12:00", e: "12:30", n: "Tan ca"},
+                {t: "12:30", e: "13:00", n: "Ăn trưa"}, {t: "13:00", e: "16:30", n: "Ngủ & giải trí"},
+                {t: "16:30", e: "17:00", n: "Tắm rửa"}, {t: "17:00", e: "21:30", n: "Đi làm (Ca chiều)"},
+                {t: "21:30", e: "22:00", n: "Về nhà"}, {t: "22:00", e: "22:30", n: "Tắm rửa"},
+                {t: "22:30", e: "00:00", n: "Giải trí"}, {t: "00:00", e: "07:00", n: "Đi ngủ"}
+            ],
+            'weekend': [
+                {t: "07:00", e: "07:30", n: "Dậy"}, {t: "07:30", e: "08:00", n: "Ăn sáng"},
+                {t: "08:00", e: "12:00", n: "Đi làm (Ca sáng)"}, {t: "12:00", e: "12:30", n: "Tan ca"},
+                {t: "12:30", e: "13:00", n: "Ăn trưa"}, {t: "13:00", e: "15:30", n: "Ngủ & giải trí"},
+                {t: "15:30", e: "16:00", n: "Tắm rửa"}, {t: "16:00", e: "20:30", n: "Đi làm (Ca chiều)"},
+                {t: "20:30", e: "21:00", n: "Về nhà"}, {t: "21:00", e: "21:30", n: "Ăn tối & tắm"},
+                {t: "21:30", e: "00:00", n: "Giải trí"}, {t: "00:00", e: "07:00", n: "Đi ngủ"}
+            ],
+            'sun': [
+                {t: "07:00", e: "07:30", n: "Dậy"}, {t: "07:30", e: "08:00", n: "Ăn sáng"},
+                {t: "08:00", e: "12:00", n: "Đi làm (Ca sáng)"}, {t: "12:00", e: "12:30", n: "Tan ca"},
+                {t: "12:30", e: "13:00", n: "Ăn trưa & tắm"}, {t: "13:00", e: "13:30", n: "Makeup"},
+                {t: "13:30", e: "16:00", n: "Hẹn hò ❤️"}, {t: "16:00", e: "17:00", n: "Về nhà"},
+                {t: "17:00", e: "21:00", n: "Đi làm (Ca tối)"}, {t: "21:00", e: "21:30", n: "Về nhà"},
+                {t: "21:30", e: "22:00", n: "Ăn tối & Tắm"}, {t: "22:00", e: "00:00", n: "Giải trí"},
+                {t: "00:00", e: "07:00", n: "Đi ngủ"}
+            ]
+        };
+
+        let state = {
+            schedules: JSON.parse(JSON.stringify(defaultSchedules)),
+            todayChecked: [],
+            customTasks: [],
+            notesContent: "",
+            history: {},
+            habits: { water: false, move: false, back: false },
+            specialDates: [
+                {date: "2024-02-14", name: "Valentine's Day"},
+                {date: "10-20", name: "Phụ nữ Việt Nam"}
+            ],
+            isEditMode: false
+        };
+
+        function init() {
+            const saved = localStorage.getItem('assistant_state_v5');
+            if (saved) state = JSON.parse(saved);
+
+            const todayStr = new Date().toISOString().slice(0,10);
+            const lastDay = localStorage.getItem('last_day');
+            if (lastDay !== todayStr) {
+                state.todayChecked = [];
+                state.customTasks = [];
+                localStorage.setItem('last_day', todayStr);
+                saveState();
+            }
+
+            renderCompass();
+            renderChecklist();
+            renderMonth();
+            renderSpecialDates();
+            setupNotes();
+            checkTodayEvents();
+            setInterval(tick, 1000);
+            tick();
+        }
+
+        function saveState() {
+            localStorage.setItem('assistant_state_v5', JSON.stringify(state));
+            updateGamification();
+            renderCompass();
+        }
+
+        function getCurrentDayKey() {
+            const d = new Date().getDay();
+            if (d === 0) return 'sun';
+            if (d === 6) return 'weekend';
+            if (d === 3) return 't4';
+            return 'weekday';
+        }
+
+        // --- SPECIAL DATES LOGIC ---
+        function getDaysRemaining(dateStr) {
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+            
+            let targetDate;
+            const parts = dateStr.split('-');
+            
+            if (parts.length === 2) { // Định dạng MM-DD
+                targetDate = new Date(now.getFullYear(), parts[0] - 1, parts[1]);
+                if (targetDate < now) targetDate.setFullYear(now.getFullYear() + 1);
+            } else { // Định dạng YYYY-MM-DD
+                targetDate = new Date(dateStr);
+            }
+            
+            targetDate.setHours(0, 0, 0, 0);
+            const diffTime = targetDate - now;
+            return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        }
+
+        function renderSpecialDates() {
+            const list = document.getElementById('specialDatesList');
+            if (state.specialDates.length === 0) {
+                list.innerHTML = `<p class="text-gray-600 italic">Chưa có ngày lưu ý...</p>`;
+                return;
+            }
+
+            // Sắp xếp ngày gần nhất lên đầu
+            const sortedDates = [...state.specialDates].sort((a, b) => getDaysRemaining(a.date) - getDaysRemaining(b.date));
+
+            list.innerHTML = sortedDates.map((item, idx) => {
+                const diff = getDaysRemaining(item.date);
+                const isToday = diff === 0;
+                
+                let urgencyClass = 'bg-white/5';
+                let badge = '';
+
+                if (isToday) {
+                    urgencyClass = 'event-today bg-pink-500/10';
+                    badge = `<span class="countdown-badge bg-pink-500 text-white">Hôm nay ✨</span>`;
+                } else if (diff > 0 && diff <= 3) {
+                    urgencyClass = 'near-date-urgent';
+                    badge = `<span class="countdown-badge bg-red-500 text-white">Còn ${diff} ngày!</span>`;
+                } else if (diff > 0 && diff <= 10) {
+                    urgencyClass = 'near-date-warning';
+                    badge = `<span class="countdown-badge bg-amber-500 text-black">Sắp tới (${diff}n)</span>`;
+                }
+
+                return `
+                <div class="flex justify-between items-center p-3 rounded-2xl transition-all ${urgencyClass}">
+                    <div>
+                        <div class="flex items-center gap-2 mb-1">
+                            <div class="text-[10px] text-gray-500 font-mono uppercase">${item.date}</div>
+                            ${badge}
+                        </div>
+                        <div class="font-bold ${isToday ? 'text-pink-300' : 'text-gray-300'}">${item.name}</div>
+                    </div>
+                    <button onclick="deleteSpecialDate(${idx})" class="text-gray-600 hover:text-red-400 p-2">
+                        <i class="fas fa-times text-xs"></i>
+                    </button>
+                </div>
+                `;
+            }).join('');
+        }
+
+        function checkIsToday(dateStr) {
+            return getDaysRemaining(dateStr) === 0;
+        }
+
+        function checkTodayEvents() {
+            const todayEvent = state.specialDates.find(d => checkIsToday(d.date));
+            const banner = document.getElementById('todayEventBanner');
+            if (todayEvent) {
+                banner.classList.remove('hidden');
+                document.getElementById('eventBannerText').innerText = `Hôm nay: ${todayEvent.name}`;
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function addSpecialDate() {
+            const name = prompt("Tên ngày lưu ý:");
+            if (!name) return;
+            const date = prompt("Ngày (Định dạng: YYYY-MM-DD hoặc MM-DD cho hàng năm):", "12-31");
+            if (!date) return;
+            
+            state.specialDates.push({date, name});
+            saveState();
+            renderSpecialDates();
+            checkTodayEvents();
+        }
+
+        function deleteSpecialDate(idx) {
+            if(confirm("Xóa ngày này?")) {
+                state.specialDates.splice(idx, 1);
+                saveState();
+                renderSpecialDates();
+                checkTodayEvents();
+            }
+        }
+
+        // --- RENDER COMPASS & CHECKLIST ---
+        function renderCompass() {
+            const days = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+            const dayName = days[new Date().getDay()];
+            const titleEl = document.getElementById('compassTitle');
+            if(titleEl) titleEl.innerText = `Lịch trình ${dayName}`;
+            
+            const container = document.getElementById('staticCompass');
+            if(!container) return;
+            const dayKey = getCurrentDayKey();
+            const allTasks = [...state.schedules[dayKey], ...state.customTasks].sort((a,b) => a.t.localeCompare(b.t));
+            
+            container.innerHTML = allTasks.map(i => `
+                <div class="flex justify-between border-b border-white/5 pb-2">
+                    <span class="font-mono text-teal-400">${i.t} - ${i.e}</span>
+                    <span class="text-right text-gray-400">${i.n}</span>
+                </div>
+            `).join('');
+        }
+
+        function renderChecklist() {
+            const container = document.getElementById('checklistToday');
+            const dayKey = getCurrentDayKey();
+            const baseTasks = state.schedules[dayKey];
+            let html = '';
+            
+            baseTasks.forEach((task, idx) => {
+                const id = `base-${idx}`;
+                html += renderTaskRow(task, id, state.todayChecked.includes(id), 'base', idx);
+            });
+            
+            state.customTasks.forEach((task, idx) => {
+                const id = `custom-${idx}`;
+                html += renderTaskRow(task, id, state.todayChecked.includes(id), 'custom', idx);
+            });
+            container.innerHTML = html;
+        }
+
+        function renderTaskRow(task, id, isChecked, type, index) {
+            if (state.isEditMode) {
+                return `
+                <div class="flex items-center gap-3 p-4 bg-white/5 rounded-2xl">
+                    <div class="flex flex-col gap-2 w-full">
+                        <div class="flex items-center gap-2">
+                            <input type="time" class="edit-time" value="${task.t}" onchange="updateTaskTime('${type}', ${index}, 't', this.value)">
+                            <span class="text-gray-600 text-xs">đến</span>
+                            <input type="time" class="edit-time" value="${task.e}" onchange="updateTaskTime('${type}', ${index}, 'e', this.value)">
+                            <button onclick="deleteTask('${type}', ${index})" class="ml-auto text-red-400/50 hover:text-red-400"><i class="fas fa-trash-alt text-xs"></i></button>
+                        </div>
+                        <input type="text" class="edit-input text-sm" value="${task.n}" onchange="updateTaskName('${type}', ${index}, this.value)">
+                    </div>
+                </div>`;
+            }
+
+            return `
+                <div class="flex items-center justify-between p-4 bg-white/5 rounded-2xl group transition hover:bg-white/10">
+                    <div class="flex items-center gap-4 w-full">
+                        <input type="checkbox" onchange="toggleTask('${id}')" ${isChecked ? 'checked' : ''} class="custom-cb">
+                        <div class="flex-1 ${isChecked ? 'task-checked' : ''}">
+                            <div class="text-[10px] font-bold text-teal-500/80 font-mono tracking-widest">${task.t} - ${task.e}</div>
+                            <div class="text-sm font-bold text-white">${task.n}</div>
+                        </div>
+                    </div>
+                </div>`;
+        }
+
+        // --- EDIT LOGIC ---
+        function toggleEditMode() {
+            state.isEditMode = !state.isEditMode;
+            const btn = document.getElementById('editBtn');
+            btn.classList.toggle('bg-teal-500', state.isEditMode);
+            btn.innerHTML = state.isEditMode ? '<i class="fas fa-check text-xs"></i>' : '<i class="fas fa-pen text-xs"></i>';
+            renderChecklist();
+        }
+
+        function updateTaskName(type, index, newName) {
+            const dayKey = getCurrentDayKey();
+            if (type === 'base') state.schedules[dayKey][index].n = newName;
+            else state.customTasks[index].n = newName;
+            saveState();
+        }
+
+        function updateTaskTime(type, index, field, newTime) {
+            const dayKey = getCurrentDayKey();
+            if (type === 'base') state.schedules[dayKey][index][field] = newTime;
+            else state.customTasks[index][field] = newTime;
+            saveState();
+        }
+
+        function addNewTask() {
+            state.customTasks.push({t: "12:00", e: "13:00", n: "Công việc mới"});
+            state.isEditMode = true;
+            document.getElementById('editBtn').classList.add('bg-teal-500');
+            saveState();
+            renderChecklist();
+        }
+
+        function deleteTask(type, index) {
+            if(!confirm("Xóa mục này?")) return;
+            const dayKey = getCurrentDayKey();
+            if (type === 'base') state.schedules[dayKey].splice(index, 1);
+            else state.customTasks.splice(index, 1);
+            saveState();
+            renderChecklist();
+        }
+
+        // --- CORE TICK ---
+        function tick() {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('vi-VN', {hour12: false});
+            document.getElementById('clock').innerText = timeStr;
+            
+            const timeHex = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+            const dayKey = getCurrentDayKey();
+            const tasks = [...state.schedules[dayKey], ...state.customTasks].sort((a,b) => a.t.localeCompare(b.t));
+            
+            let current = "Thời gian tự do";
+            let next = null;
+
+            tasks.forEach(t => {
+                if (timeHex >= t.t && timeHex < t.e) current = t.n;
+                if (t.t > timeHex && !next) next = t;
+            });
+
+            document.getElementById('currentTaskDisplay').innerText = current === "Thời gian tự do" ? current : `Bạn đang: ${current}`;
+            document.getElementById('countdownNext').innerText = next ? `Tiếp theo: ${next.t} - ${next.n}` : "Đã hết lịch trình";
+
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('currentDate').innerText = now.toLocaleDateString('vi-VN', options);
+        }
+
+        function toggleTask(id) {
+            state.todayChecked.includes(id) ? state.todayChecked = state.todayChecked.filter(i => i !== id) : state.todayChecked.push(id);
+            saveState(); renderChecklist();
+        }
+
+        function updateGamification() {
+            const dayKey = getCurrentDayKey();
+            const total = state.schedules[dayKey].length + state.customTasks.length;
+            const done = state.todayChecked.length;
+            const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+            const pb = document.getElementById('progressBar');
+            const pp = document.getElementById('progressPercent');
+            if(pb) pb.style.width = percent + "%";
+            if(pp) pp.innerText = `${percent}% Completed`;
+        }
+
+        function renderMonth() {
+            const grid = document.getElementById('monthGrid');
+            if(!grid) return;
+            const now = new Date();
+            const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+            grid.innerHTML = "";
+            for (let i = 1; i <= daysInMonth; i++) {
+                const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(i).padStart(2, '0')}`;
+                const achieved = state.history[dateKey];
+                grid.innerHTML += `<div class="grid-day ${achieved ? 'achieved' : ''}">${achieved ? '🌳' : i}</div>`;
+            }
+        }
+
+        function setupNotes() {
+            const area = document.getElementById('notes');
+            if(!area) return;
+            area.value = state.notesContent || "";
+            area.addEventListener('input', (e) => { state.notesContent = e.target.value; saveState(); });
+        }
+
+        let pomoActive = false, pomoSec = 25 * 60, pomoInt;
+        function togglePomo() {
+            const btn = document.getElementById('pomoBtn');
+            if (!pomoActive) {
+                pomoActive = true; btn.innerText = "Pause";
+                pomoInt = setInterval(() => {
+                    pomoSec--;
+                    let m = Math.floor(pomoSec / 60).toString().padStart(2,'0');
+                    let s = (pomoSec % 60).toString().padStart(2,'0');
+                    document.getElementById('pomoTime').innerText = `${m}:${s}`;
+                    if (pomoSec <= 0) { clearInterval(pomoInt); alert("Hết giờ!"); resetPomo(); }
+                }, 1000);
+            } else { pomoActive = false; btn.innerText = "Start"; clearInterval(pomoInt); }
+        }
+        function resetPomo() { clearInterval(pomoInt); pomoActive = false; pomoSec = 25 * 60; document.getElementById('pomoTime').innerText = "25:00"; document.getElementById('pomoBtn').innerText = "Start"; }
+
+        function toggleHabit(id, mins) {
+            if (document.getElementById(`habit-${id}`).checked) {
+                showModal(id);
+            }
+        }
+
+        function showModal(id) {
+            const content = {
+                water: { i: "💧", t: "Uống nước!", m: "Bổ sung nước ngay thôi." },
+                move: { i: "🚶", t: "Đứng dậy!", m: "Vươn vai chút nhé." },
+                back: { i: "🧘", t: "Thẳng lưng!", m: "Giữ cột sống đẹp nào." }
+            };
+            document.getElementById('modalIcon').innerText = content[id].i;
+            document.getElementById('modalTitle').innerText = content[id].t;
+            document.getElementById('modalMsg').innerText = content[id].m;
+            document.getElementById('habitModal').classList.remove('hidden');
+            const sound = document.getElementById('tingSound');
+            if(sound) sound.play();
+        }
+        function closeModal() { document.getElementById('habitModal').classList.add('hidden'); }
+
+        init();
+    </script>
+</body>
+</html>
